@@ -1,0 +1,85 @@
+import axios from "axios";
+import dayjs from "dayjs";
+import { MERCHANT_ID, VEHICLE_TYPE } from "./src/constants.mjs";
+
+async function* queryAvailableLot(carparkId, targetCarType) {
+    const start = dayjs(new Date());
+    const end = start.endOf("month");
+
+    const { data: spaceDetailsResponse } = await axios.get("https://tpm-api.letspark.com.hk/v2/servicePlan", {
+        params: {
+            Merchant: MERCHANT_ID,
+            _populate: "quota VehicleTypes",
+            Carpark: carparkId,
+            type: "monthly",
+            status: "active",
+            from: start.toISOString(),
+            to: end.toISOString(),
+        },
+    });
+
+    for (const record of spaceDetailsResponse.records) {
+        const hasQuota = record.availability.quota > 0;
+        const isTargetVehicleType = record.VehicleTypes.some((v) => v._id === targetCarType);
+
+        if (isTargetVehicleType && hasQuota) {
+            yield {
+                price: record.unitPrice,
+            };
+        }
+    }
+}
+
+const main = async (targetCarType) => {
+    // https://api-enterprise.letspark.com.hk/api/spaces/v2/5d6faa5ae250c83ffe1e5714
+    const { data: spacePaginationResponse } = await axios.get("https://tpm-api.letspark.com.hk/v2/carpark", {
+        params: {
+            Merchant: MERCHANT_ID,
+            type: "casual",
+            _sort: "name.en",
+            status: "active",
+        },
+    });
+
+    const jobs = spacePaginationResponse.records.map(async ({ _id: carparkId, name, address }) => {
+        const availableLots = [];
+
+        for await (const { price } of queryAvailableLot(carparkId, targetCarType)) {
+            availableLots.push({
+                address_tc: address.line.zh,
+                name_tc: name.zh,
+                price,
+                url: `https://www.impark.com.hk/carparkdetail/${carparkId}`,
+            });
+        }
+
+        return availableLots;
+    });
+
+    const availableLotsArr = await Promise.all(jobs);
+    const availableSpaces = availableLotsArr.flatMap((arr) => arr);
+
+    const sortedAvailableSpaces = availableSpaces
+        .filter((res) => !!res)
+        .sort((a, b) => (a.price > b.price ? -1 : 1));
+
+    for (const { address_tc, name_tc, price, url } of sortedAvailableSpaces) {
+        console.log(address_tc, price, url);
+    }
+};
+
+const [, , targetCarTypeInput] = process.argv;
+
+const targetCarTypeMap = {
+    26: VEHICLE_TYPE.MOTORCYCLE,
+    46: VEHICLE_TYPE.PRIVATE_CAR,
+};
+
+const targetCarType = targetCarTypeMap[targetCarTypeInput];
+
+if (!targetCarType) {
+    console.log("unknown target car type");
+    process.exit(1);
+}
+
+main(targetCarType);

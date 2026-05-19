@@ -1,6 +1,10 @@
 {
-  "dependencies": {
-    "axios": "^1.6.7",
-    "dayjs": "^1.11.10"
-  }
+    "scripts": {
+        "26": "node index.mjs 26",
+        "46": "node index.mjs 46"
+    },
+    "dependencies": {
+        "axios": "^1.6.7",
+        "dayjs": "^1.11.10"
+    }
 }
