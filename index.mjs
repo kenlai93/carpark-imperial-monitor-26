@@ -4,12 +4,17 @@ import { MERCHANT_ID, VEHICLE_TYPE } from "./src/constants.mjs";
 
 async function* queryAvailableLot(carparkId, targetCarType) {
     const start = dayjs(new Date());
-    const end = start.endOf("month");
+    let end = start.endOf("month");
+
+    // if less than 7 days, count next month's end
+    if (end.diff(start, "day") < 7) {
+        end = end.add(1, "month").endOf("month");
+    }
 
     const { data: spaceDetailsResponse } = await axios.get("https://tpm-api.letspark.com.hk/v2/servicePlan", {
         params: {
             Merchant: MERCHANT_ID,
-            _populate: "quota VehicleTypes",
+            _populate: "Icon quota VehicleTypes",
             Carpark: carparkId,
             type: "monthly",
             status: "active",
@@ -19,7 +24,8 @@ async function* queryAvailableLot(carparkId, targetCarType) {
     });
 
     for (const record of spaceDetailsResponse.records) {
-        const hasQuota = record.availability.quota > 0;
+        // const hasQuota = record.availability.quota > 0;
+        const hasQuota = record.availability.isAvailable;
         const isTargetVehicleType = record.VehicleTypes.some((v) => v._id === targetCarType);
 
         if (isTargetVehicleType && hasQuota) {
