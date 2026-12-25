@@ -1,6 +1,7 @@
 import axios from "axios";
 import dayjs from "dayjs";
 import { MERCHANT_ID, VEHICLE_TYPE } from "./src/constants.mjs";
+import minimist from "minimist";
 
 async function* queryAvailableLot(carparkId, targetCarType) {
     const start = dayjs(new Date());
@@ -36,7 +37,7 @@ async function* queryAvailableLot(carparkId, targetCarType) {
     }
 }
 
-const main = async (targetCarType) => {
+const main = async (targetCarType, parseMode) => {
     // https://api-enterprise.letspark.com.hk/api/spaces/v2/5d6faa5ae250c83ffe1e5714
     const { data: spacePaginationResponse } = await axios.get("https://tpm-api.letspark.com.hk/v2/carpark", {
         params: {
@@ -69,12 +70,23 @@ const main = async (targetCarType) => {
         .filter((res) => !!res)
         .sort((a, b) => (a.price > b.price ? -1 : 1));
 
-    for (const { address_tc, name_tc, price, url } of sortedAvailableSpaces) {
-        console.log(address_tc, price, url);
+    for (const {
+        address_tc,
+        //  name_tc,
+        price,
+        url,
+    } of sortedAvailableSpaces) {
+        if (parseMode === "md") {
+            console.log(`- ${address_tc} - HK$${price} - [Link](${url})`);
+        } else {
+            console.log(address_tc, price, url);
+        }
     }
 };
 
-const [, , targetCarTypeInput] = process.argv;
+const argv = minimist(process.argv.slice(2));
+const targetCarTypeInput = argv._[0]; // Get the first positional argument
+const parseMode = argv.parseMode || "text"; // Default to "text" if not provided
 
 const targetCarTypeMap = {
     26: VEHICLE_TYPE.MOTORCYCLE,
@@ -88,4 +100,4 @@ if (!targetCarType) {
     process.exit(1);
 }
 
-main(targetCarType);
+main(targetCarType, parseMode);

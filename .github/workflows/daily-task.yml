@@ -1,0 +1,55 @@
+name: Daily Scheduled Task
+
+on:
+    schedule:
+        # Runs at 00:00 UTC every day (which is 08:00 AM HKT / UTC+8)
+        - cron: "0 0 * * *"
+    # Allows you to trigger the workflow manually from the Actions tab for testing
+    workflow_dispatch:
+
+jobs:
+    run-task:
+        runs-on: ubuntu-latest
+
+        steps:
+            - name: Checkout repository
+              uses: actions/checkout@v4
+
+            - name: Setup Node.js
+              uses: actions/setup-node@v4
+              with:
+                  node-version-file: ".nvmrc"
+                  cache: "npm"
+
+            - name: Install dependencies
+              run: npm ci
+
+            - name: Run custom npm script
+              id: custom_task
+              run: npm -s run 26 -- --parseMode md > result.txt
+
+            - name: Send Telegram notification
+              # Sends a message whether the npm script only when succeeds
+              if: success()
+              env:
+                  BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+                  CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+                  STATUS: ${{ job.status }}
+              run: |
+                  # Read the file if it exists and is non-empty, otherwise use a fallback
+                  if [ -s result.txt ]; then
+                    # Truncate to 4000 chars so it doesn't exceed Telegram's 4096-char limit
+                    OUTPUT=$(head -c 4000 result.txt)
+                  else
+                    OUTPUT="(No output generated)"
+                  fi
+
+                  MESSAGE="Status: ${STATUS}
+
+                  ${OUTPUT}"
+
+                  curl -s -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendMessage" \
+                    -d chat_id="${CHAT_ID}" \
+                    -d parse_mode="MarkdownV2" \
+                    -d disable_web_page_preview=true \
+                    --data-urlencode text="${MESSAGE}"
