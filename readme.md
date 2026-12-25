@@ -9,5 +9,6 @@ npm install
 # Run
 
 ```sh
-node app.mjs
+npm run 26
+npm run 46 --parseMode html
 ```

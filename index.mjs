@@ -3,6 +3,35 @@ import dayjs from "dayjs";
 import { MERCHANT_ID, VEHICLE_TYPE } from "./src/constants.mjs";
 import minimist from "minimist";
 
+const isDebug = process.env.DEBUG === "true";
+const isVerbose = process.env.VERBOSE === "true";
+
+const httpClient = axios.create({
+    baseURL: "https://tpm-api.letspark.com.hk/v2",
+    timeout: 10000,
+});
+
+if (isDebug) {
+    httpClient.interceptors.request.use((config) => {
+        console.log("Request:", config.method.toUpperCase(), config.url, config.params);
+        return config;
+    });
+
+    httpClient.interceptors.response.use(
+        (response) => {
+            console.log("Response:", response.status);
+            if (isVerbose) {
+                console.log("Response Data:", response.data);
+            }
+            return response;
+        },
+        (error) => {
+            console.error("Error:", error.response ? error.response.status : error.message);
+            return Promise.reject(error);
+        },
+    );
+}
+
 async function* queryAvailableLot(carparkId, targetCarType) {
     const start = dayjs(new Date());
     let end = start.endOf("month");
@@ -12,7 +41,7 @@ async function* queryAvailableLot(carparkId, targetCarType) {
         end = end.add(1, "month").endOf("month");
     }
 
-    const { data: spaceDetailsResponse } = await axios.get("https://tpm-api.letspark.com.hk/v2/servicePlan", {
+    const { data: spaceDetailsResponse } = await httpClient.get("/servicePlan", {
         params: {
             Merchant: MERCHANT_ID,
             _populate: "Icon quota VehicleTypes",
@@ -39,7 +68,7 @@ async function* queryAvailableLot(carparkId, targetCarType) {
 
 const main = async (targetCarType, parseMode) => {
     // https://api-enterprise.letspark.com.hk/api/spaces/v2/5d6faa5ae250c83ffe1e5714
-    const { data: spacePaginationResponse } = await axios.get("https://tpm-api.letspark.com.hk/v2/carpark", {
+    const { data: spacePaginationResponse } = await httpClient.get("/carpark", {
         params: {
             Merchant: MERCHANT_ID,
             type: "casual",
@@ -78,6 +107,8 @@ const main = async (targetCarType, parseMode) => {
     } of sortedAvailableSpaces) {
         if (parseMode === "md") {
             console.log(`- ${address_tc} - HK$${price} - [Link](${url})`);
+        } else if (parseMode === "html") {
+            console.log(`${address_tc} - HK$${price} - <a href="${url}">Link</a>`);
         } else {
             console.log(address_tc, price, url);
         }
@@ -100,4 +131,4 @@ if (!targetCarType) {
     process.exit(1);
 }
 
-main(targetCarType, parseMode);
+await main(targetCarType, parseMode);
